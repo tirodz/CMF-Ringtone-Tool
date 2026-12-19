@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 108" width="800" height="108" role="img" aria-labelledby="title desc">
+  <title id="title">5 of 8 milestones verified</title>
+  <desc id="desc">Five offline and emulator milestones are complete. Transfer, call playback and restoration on a watch remain untested.</desc>
+  <rect width="800" height="108" rx="16" fill="#191b1e"/>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600">
+    <text x="24" y="39" fill="#faf9f6">Project progress</text>
+    <text x="776" y="39" text-anchor="end" fill="#ff824b">5 of 8 milestones verified</text>
+  </g>
+  <g fill="#ff6427">
+    <rect x="24" y="62" width="87" height="20" rx="5"/>
+    <rect x="119" y="62" width="87" height="20" rx="5"/>
+    <rect x="214" y="62" width="87" height="20" rx="5"/>
+    <rect x="309" y="62" width="87" height="20" rx="5"/>
+    <rect x="404" y="62" width="87" height="20" rx="5"/>
+  </g>
+  <g fill="#464a50">
+    <rect x="499" y="62" width="87" height="20" rx="5"/>
+    <rect x="594" y="62" width="87" height="20" rx="5"/>
+    <rect x="689" y="62" width="87" height="20" rx="5"/>
+  </g>
+</svg>

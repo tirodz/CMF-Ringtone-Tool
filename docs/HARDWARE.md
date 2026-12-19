@@ -1,4 +1,8 @@
-# Manual hardware test procedure — CMF Watch Pro 2
+# Archived hardware notes
+
+**Do not use these instructions to install a ringtone.** The old procedure
+assumes an incorrect file format and unconfirmed device access. The current
+editor has no device-write function. See the [current project status](../README.md).
 
 Everything below is executed **manually** with a real watch within BLE reach.
 The implementation-level enforcer of the safety gates below is

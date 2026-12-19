@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""act_splice.py - Build a custom .act prompt-tone file from segments of existing ones.
-
-The ACT v4 stream is made of independent 20-byte frames (160 samples @16kHz each);
-segments spliced at silence frames and starting at each file's own sync frame
-(b2 dd 03 42) play cleanly without an encoder.
+"""Concatenate full JX402 AAC streams or use the historical raw SDK speech path.
 
 Usage:
   act_splice.py out.act seg1.act seg2.act ...   (segments are whole stock files)
-  The output is written in the on-flash (XOR-obfuscated) form used by sdfs_k.
+  Watch files preserve the complete AAC frames, including encoder delay.
 """
 import sys
 
@@ -52,7 +48,17 @@ def main():
         print(__doc__)
         sys.exit(1)
     dst = sys.argv[1]
-    segments = [deobfuscate(open(p, 'rb').read()) for p in sys.argv[2:]]
+    from pathlib import Path
+    import cmf_act
+    inputs = [Path(p).read_bytes() for p in sys.argv[2:]]
+    if any(data.startswith(cmf_act.MAGIC) for data in inputs):
+        stream = b''.join(cmf_act.unpack(data).adts for data in inputs)
+        result = cmf_act.pack(stream)
+        cmf_act.decode(result, check_only=True)
+        cmf_act.save_new(dst, result)
+        print(f'{dst}: {cmf_act.unpack(result).frames} AAC frames')
+        return
+    segments = [deobfuscate(data) for data in inputs]
     raw = build(segments)
     open(dst, 'wb').write(obfuscate(raw))
     n = (len(raw) - 2) // 20

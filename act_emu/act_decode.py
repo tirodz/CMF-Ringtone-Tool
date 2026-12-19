@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""act_decode.py - Decode Actions Technology ACT ("actii") prompt-tone files to WAV.
-
-Supports both on-flash format (XOR 0x57 0x2a obfuscated, as found in sdfs_k on
-CMF Watch Pro 2 / ATS308x devices) and raw v2 format (e1 d3 magic, e.g. Tuya samples).
+"""Decode Watch Pro 2 AAC via cmf_act, or legacy SDK speech via Unicorn.
 
 Usage: act_decode.py input.act [output.wav]
 
@@ -23,6 +20,14 @@ XOR_KEY = bytes([0x57, 0x2a])
 
 
 def deobfuscate(data: bytes) -> bytes:
+    if data.startswith(b'\xb6\xf9'):
+        import cmf_act
+        try:
+            cmf_act.unpack(data)
+        except ValueError:
+            pass  # legacy synthetic test files also use this prefix
+        else:
+            return data
     if data[:2] == b'\xe1\xd3' or data[:2] == b'\xe7\xa8':
         return data
     return bytes(b ^ XOR_KEY[i % 2] for i, b in enumerate(data))
@@ -35,6 +40,9 @@ def obfuscate(data: bytes) -> bytes:
 
 def decode(data: bytes):
     """Decode ACT bitstream. Returns (pcm_s16le_bytes, n_frames) or None on open failure."""
+    if data.startswith(b'\xb6\xf9'):
+        import cmf_act
+        return cmf_act.decode(data), cmf_act.unpack(data).frames
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
     mu.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
     mu.mem_map(BASE, ((len(CODE)+0xfff)//0x1000)*0x1000)
@@ -120,7 +128,7 @@ def decode(data: bytes):
         pcm_ptr, nsamp = f[0], f[3]
         if pcm_ptr and nsamp:
             pcm += bytes(mu.mem_read(pcm_ptr, nsamp*2))
-        nframes += 1
+            nframes += 1
     return bytes(pcm), nframes
 
 
@@ -144,15 +152,19 @@ def main(argv=None):
         print("decode failed: input is too short to contain an ACT header", file=sys.stderr)
         return 1
 
-    raw = deobfuscate(data)
-    res = decode(raw)
-    if not res:
+    try:
+        # A malformed watch file must never silently fall back to the speech codec.
+        res = decode(data if data.startswith(b'\xb6\xf9') else deobfuscate(data))
+    except (OSError, ValueError) as exc:
+        print(f'decode failed: {exc}', file=sys.stderr)
+        return 1
+    if not res or not res[0]:
         print('decode failed: not an ACT v2/v4 stream', file=sys.stderr)
         return 1
 
     pcm, nframes = res
     try:
-        with wave.open(dst, 'wb') as w:
+        with open(dst, 'xb') as out, wave.open(out, 'wb') as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(16000)

@@ -1,4 +1,9 @@
-# CMF Watch Pro 2 — ACT ("actii") ringtone format: reverse engineering report
+# Historical SDK speech codec experiments
+
+**Superseded for the CMF Watch Pro 2.** The fixed-width codec and the
+assumed XOR mapping below produce incorrect audio for JX402. The watch
+uses wrapped AAC. See the [current format description](../README.md).
+The legacy hardware assumptions below have no on-device validation.
 
 ## Summary of findings (all verified by execution)
 

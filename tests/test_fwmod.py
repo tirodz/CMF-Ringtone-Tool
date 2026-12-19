@@ -130,5 +130,5 @@ def test_replace_unknown_file_refused(aota_img):
 
 
 def test_corrupt_source_rejected():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match='AOTA header'):
         fwmod.Aota(b'XXXX' + b'\x00' * 2000)

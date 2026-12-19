@@ -1,57 +1,39 @@
-name: Build Check
-
-# Build check for the Tauri app on every push/PR. Skips cleanly until the
-# app source exists, so you're free to push backend code meanwhile.
+name: Windows editor
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
-
-env:
-  TAURI_APP_DIR: app
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check for Tauri project (skip if absent)
-        id: gate
-        shell: pwsh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build dependencies
         run: |
-          $conf = Join-Path $env:TAURI_APP_DIR "src-tauri/tauri.conf.json"
-          if (Test-Path $conf) { "present=true" | Out-File $env:GITHUB_OUTPUT -Append }
-          else { "present=false" | Out-File $env:GITHUB_OUTPUT -Append; Write-Output "No app source yet at $env:TAURI_APP_DIR - skipping build" }
-
-      - uses: actions/setup-node@v4
-        if: steps.gate.outputs.present == 'true' && hashFiles(format('{0}/package.json', env.TAURI_APP_DIR)) != ''
+          python -m pip install pyinstaller pytest
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+          ffmpeg -version
+      - name: Check codec
+        run: python -m pytest tests/test_studio.py -q
+      - name: Package Windows editor
+        run: python -m PyInstaller --onefile --windowed --name CMF-Ringtone-Tool --icon app/src-tauri/icons/icon.ico act_emu/desktop.py
+      - name: Check packaged editor
+        run: |
+          $result = Start-Process -FilePath .\dist\CMF-Ringtone-Tool.exe -ArgumentList '--self-test' -PassThru -Wait -WindowStyle Hidden
+          exit $result.ExitCode
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: 20
-
-      - name: Install frontend dependencies
-        if: steps.gate.outputs.present == 'true' && hashFiles(format('{0}/package.json', env.TAURI_APP_DIR)) != ''
-        working-directory: ${{ env.TAURI_APP_DIR }}
-        run: if (Test-Path package-lock.json) { npm ci } else { npm install }
-
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.gate.outputs.present == 'true'
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Build
-        if: steps.gate.outputs.present == 'true'
-        working-directory: ${{ env.TAURI_APP_DIR }}
-        run: cargo build --release --manifest-path src-tauri/Cargo.toml
-
-      - name: Upload test build
-        if: steps.gate.outputs.present == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cmf-ringtone-tool-build
-          path: ${{ env.TAURI_APP_DIR }}/src-tauri/target/release/*.exe
-          if-no-files-found: warn
+          name: cmf-ringtone-tool-exe
+          path: dist/CMF-Ringtone-Tool.exe
+          if-no-files-found: error

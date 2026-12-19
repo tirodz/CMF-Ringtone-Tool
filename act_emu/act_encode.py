@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""act_encode.py - WAV/PCM -> ACT v4 encoder (analysis-by-synthesis).
+"""The CLI uses cmf_act for JX402. The Python classes below model SDK speech only.
 
 Structure (all confirmed by reversing the original decoder):
   frame = 160 bits, 22 fields:
@@ -616,25 +616,24 @@ def main(argv=None):
         print("usage: act_encode.py INPUT.wav OUTPUT.act", file=sys.stderr)
         return 2
 
-    import wave, struct as st
-    from oracle import OracleDecoder
-
+    import cmf_act
+    from pathlib import Path
+    if not Path(argv[1]).parent.is_dir():
+        print(f"encode failed: cannot write {argv[1]!r}", file=sys.stderr)
+        return 1
     try:
-        with wave.open(argv[0], 'rb') as w:
-            pcm = st.unpack('<%dh' % w.getnframes(), w.readframes(w.getnframes()))
-    except (OSError, wave.Error) as exc:
+        out = cmf_act.encode(cmf_act.read_clip(argv[0]))
+    except (OSError, ValueError) as exc:
         print(f"encode failed: cannot read {argv[0]!r}: {exc}", file=sys.stderr)
         return 1
 
-    out = encode_file(pcm, oracle=OracleDecoder())
     try:
-        with open(argv[1], 'wb') as f:
-            f.write(out)
+        cmf_act.save_new(argv[1], out)
     except OSError as exc:
         print(f"encode failed: cannot write {argv[1]!r}: {exc}", file=sys.stderr)
         return 1
 
-    print(f'encoded {len(pcm)//160} frames -> {argv[1]}')
+    print(f'encoded {cmf_act.unpack(out).frames} AAC frames -> {argv[1]}')
     return 0
 
 

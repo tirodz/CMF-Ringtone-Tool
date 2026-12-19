@@ -24,16 +24,21 @@ def crc32(b, c=0):
 
 class Aota:
     def __init__(self, data):
-        assert data[:4] == b'AOTA'
+        if len(data) < HDR_SIZE or data[:4] != b'AOTA':
+            raise ValueError('Missing AOTA header')
         self.data = data
         self.nfiles = struct.unpack('<I', data[0xc:0x10])[0]
         self.payload_end = struct.unpack('<I', data[0x14:0x18])[0]
+        if not HDR_SIZE <= self.payload_end <= len(data) or not 0 < self.nfiles <= 16:
+            raise ValueError('Invalid AOTA size or entry count')
         self.entries = []
         for i in range(self.nfiles):
             e = data[DIR_OFF + i*0x20 : DIR_OFF + (i+1)*0x20]
             name = e[0:12].split(b'\x00')[0].decode()
             off, size = struct.unpack('<II', e[0x10:0x18])
             crc = struct.unpack('<I', e[0x1c:0x20])[0]
+            if off < HDR_SIZE or off + size > self.payload_end:
+                raise ValueError('Invalid AOTA entry bounds')
             self.entries.append(dict(name=name, off=off, size=size, crc=crc))
 
     def get(self, name):
@@ -42,11 +47,14 @@ class Aota:
 
     def verify(self):
         hdr_crc = struct.unpack('<I', self.data[4:8])[0]
-        assert crc32(self.data[8:HDR_SIZE]) == hdr_crc, 'header crc'
+        if crc32(self.data[8:HDR_SIZE]) != hdr_crc:
+            raise ValueError('AOTA header CRC mismatch')
         plc = struct.unpack('<I', self.data[0x18:0x1c])[0]
-        assert crc32(self.data[HDR_SIZE:self.payload_end]) == plc, 'payload crc'
+        if crc32(self.data[HDR_SIZE:self.payload_end]) != plc:
+            raise ValueError('AOTA payload CRC mismatch')
         for e in self.entries:
-            assert crc32(self.data[e['off']:e['off']+e['size']]) == e['crc'], e['name']
+            if crc32(self.data[e['off']:e['off']+e['size']]) != e['crc']:
+                raise ValueError('AOTA entry CRC mismatch: ' + e['name'])
         return True
 
 
@@ -64,9 +72,13 @@ def lzma_unpack(blob):
     out = bytearray()
     while blob:
         magic, hdr_size, xz_len, raw_len = struct.unpack('<IIII', blob[:16])
-        assert magic == LZMA_MAGIC
+        if magic != LZMA_MAGIC or hdr_size != 16 or not 0 < xz_len <= len(blob) - hdr_size:
+            raise ValueError('Invalid compressed resource chunk')
         xz = blob[hdr_size:hdr_size+xz_len]
-        out += lzma.decompress(xz)
+        chunk = lzma.decompress(xz)
+        if len(chunk) != raw_len:
+            raise ValueError('Resource chunk length mismatch')
+        out += chunk
         blob = blob[hdr_size+xz_len:]
     return bytes(out)
 
@@ -146,6 +158,15 @@ def rebuild(aota, replacements, sdfs_replacements):
     unknown layouts are never silently modified.
     """
     aota.verify()
+    if any(e['name'] == 'ota.xml' for e in aota.entries):
+        # Never pass a production image through the synthetic, compacting builder.
+        from jx402 import Firmware
+        fw = Firmware(aota.data)
+        if replacements or len(sdfs_replacements) > 1:
+            raise ValueError('Only one ringtone slot per stock image is supported.')
+        if not sdfs_replacements:
+            return aota.data
+        return fw.build(*next(iter(sdfs_replacements.items())))
     new_parts = {}
     if sdfs_replacements:
         sdfs = Sdfs(lzma_unpack(aota.get('sdfs_k.bin')))
@@ -215,7 +236,8 @@ def main():
             assert got == data, f'{name} round-trip mismatch'
             print(f'  verified {name}: {len(data)} bytes OK')
     if args.out:
-        open(args.out, 'wb').write(out)
+        with open(args.out, 'xb') as output:
+            output.write(out)
         print(f'wrote {args.out} ({len(out)} bytes), all CRCs valid')
     else:
         print('rebuild+verify OK (dry run)')
