@@ -37,7 +37,7 @@ def make_stock_ring1():
     return act_decode.obfuscate(raw)
 
 
-class MockWatch:
+class MockWatch(ble_ringtone.MemoryOnlyTransport):
     """Virtual CMF Watch Pro 2 debug shell."""
 
     def __init__(self, version='1.0.0.73'):

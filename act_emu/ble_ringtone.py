@@ -1,16 +1,4 @@
-"""ble_ringtone.py - transport-agnostic BLE backup / replace / restore flow.
-
-The production BLE debug shell (mdw/mww/snand*/sdfs) is wrapped by a small
-transport interface so the whole flow is testable against a mock watch:
-
-    class Transport:
-        def shell(self, cmd: str, wait: float = 3.0) -> bytes: ...
-
-High level flow (backup -> safety checks -> stage -> write -> verify ->
-restore) lives here; every step fails hard on any mismatch.  No command is
-invented: only mdw, mwh/mwb, mww, snandr, snandw, sdfs and AT GETVERSION are
-used, all confirmed present in the production firmware (REPORT.md).
-"""
+"""Legacy in-memory test model. Never use it as a device transport."""
 import struct
 
 import fw_registry
@@ -89,8 +77,14 @@ class WriteAborted(Exception):
     """Raised on any pre-write safety-check failure (nothing was written)."""
 
 
+class MemoryOnlyTransport:
+    """Marker for in-memory test doubles. Hardware transports are unsupported."""
+
+
 class RingtoneManager:
     def __init__(self, transport):
+        if not isinstance(transport, MemoryOnlyTransport):
+            raise WriteAborted('Hardware access disabled. Only in-memory tests are supported.')
         self.t = transport
         self.layout = None
         self.pbase = None

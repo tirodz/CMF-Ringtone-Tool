@@ -133,7 +133,7 @@ class Firmware:
         require(len(blob) <= size, 'ACT exceeds this slot’s byte capacity.')
         require(cmf_act.unpack(blob).frames <= self.sounds[name].frames,
                 'ACT exceeds this slot’s original duration.')
-        cmf_act.decode(blob, check_only=True)
+        cmf_act.decode(blob)  # Also verify the exact number of decoded mono samples.
         raw = bytearray(self.sdfs.raw)
         index, entry = next((i, e) for i, e in enumerate(self.sdfs.files, 1) if e['name'] == name)
         offset = entry['off']
@@ -148,6 +148,12 @@ class Firmware:
         out = _container(self.aota, xml, packed)
         rebuilt = Aota(out)
         checked = _validate(rebuilt)
+        require([e['name'] for e in rebuilt.entries] == [e['name'] for e in self.aota.entries]
+                and [e['off'] for e in rebuilt.entries] == [e['off'] for e in self.aota.entries],
+                'Package layout changed.')
+        require(rebuilt.get('ota.xml') == xml, 'Manifest read-back failed.')
+        require([e['off'] for e in checked.files] == [e['off'] for e in self.sdfs.files],
+                'Resource offsets changed.')
         require(checked.raw == raw and checked.get(name) == blob, 'ACT read-back failed.')
         for e in self.sdfs.files:
             if e['name'] != name:

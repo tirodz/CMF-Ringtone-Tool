@@ -152,5 +152,12 @@ def test_editor(tmp_path, monkeypatch):
         assert codec.wav_bytes(app.pcm) == (tmp_path / 'test.wav').read_bytes()
         app.choose_slot(4)
         assert str(app.build['state']) == 'disabled'
+        app.load_fw(tmp_path / 'missing.bin')
+        until = time.monotonic() + 5
+        while app.busy:
+            assert time.monotonic() < until
+            window.update()
+        assert errors and not app.fw and not app.blob
+        assert str(app.build['state']) == 'disabled'
     finally:
         app.close()

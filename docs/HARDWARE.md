@@ -1,117 +1,29 @@
-# Archived hardware notes
+# Physical watch status
 
-**Do not use these instructions to install a ringtone.** The old procedure
-assumes an incorrect file format and unconfirmed device access. The current
-editor has no device-write function. See the [current project status](../README.md).
+**No hardware installation is supported. Do not flash the exported images.** The editor works offline and the simulator uses disposable virtual storage. No physical watch was connected for these tests.
 
-Everything below is executed **manually** with a real watch within BLE reach.
-The implementation-level enforcer of the safety gates below is
-`act_emu/ble_ringtone.RingtoneManager`; mocked transport tests live in
-`tests/test_ble_mock.py`.
+## What the editor verifies
 
-The system never guesses addresses and never continues after a mismatch.
+- The SHA-256 of the original JX402 1.0.0.73 update must match the reference image.
+- The ringtone must decode and fit both the slot's size and AAC frame limits.
+- The builder checks the resource directory, partition checksums, image CRCs and manifest. It compares the other files, offsets, partitions and the external AGPS trailer against the original.
+- Each export is written to a temporary file, flushed and checked before it appears at the chosen destination. An existing destination is never replaced.
 
-## Supported firmware
+These checks cannot establish that a device accepts the update, can boot it or can recover after interruption. A stock firmware package is not a backup of personal data or device-specific state.
 
-The procedure only targets firmware versions in `act_emu/fw_registry.py`
-(currently **1.0.0.73** only).  Any other version must abort with:
+## What still needs evidence
 
-```
-Unsupported firmware version — no write performed.
-```
+| Question | Current evidence |
+| --- | --- |
+| Can Windows identify the intended watch and its update service? | The emulator uses a virtual phone and isolated simulated radio. Physical Windows discovery, authorization and reconnect behavior are untested. |
+| Will the device accept a modified resource partition? | An emulated update succeeded with an emulator-specific trailer and a modeled reboot. Hardware validation remains open. |
+| Does the physical audio processor handle the new clip? | The virtual audio implementation relies on predecoded samples. No physical decoder result is available. |
+| Can the original be restored after a failed update? | A completed virtual update was reversed successfully. Interrupted installation, low power and recovery on hardware remain unverified. |
 
-## 1. Read-only recon (harless by design)
+A hardware installer would need a verified model and firmware match, explicit device selection, a recoverable backup, independent read-back checks and a tested recovery route. The current project makes no claim that those conditions have been met.
 
-```bash
-python3 act_emu/cmf_shell.py --address XX:XX:XX:XX:XX:XX shell
-```
+## Retired tools
 
-1. `AT GETVERSION` → confirm a registry-supported version (else: stop).
-2. `mdw 0x1000000 0x40` → boot_info → `param_save_addr` (partition table ptr).
-3. `mdw <part table> 0x100` → find the `sdfs_k` entry → `PBASE`.
-4. Backup: `sdfs ring1.act 15556` → save as `ring1_backup.act`.
-5. Verify layout: `snandr (PBASE+0x5c80) 0x200` must XOR-decode to `e1 d3` +
-   valid frames; entry-8 checksum must match the file.
+The old shell, pairing probe, raw flash planner and fixed-size speech splicer have been retired. Those paths used assumptions that have not been validated on the watch. Their former implementations remain in Git history. The legacy transport tests use an in-memory model only. Historical files in `artifacts/` are research outputs and must never be sent to a device.
 
-6. Snapshot the desired test target (registry `test_file`, on 1.0.0.73:
-   `sdfs.txt`, 16 bytes) so the harmless-write step has a ground truth.
-
-All of the above uses only read commands (`AT GETVERSION`, `mdw`, `sdfs`,
-`snandr`).
-
-## 2. Harmless write (registry-selected non-critical test target)
-
-Purpose: prove the write path end-to-end without risking the ringtone.
-
-On 1.0.0.73 the registered test target is `sdfs.txt` (16 bytes at a static
-offset).  Write the exact stock bytes back, and verify the round trip:
-
-1. `sdfs sdfs.txt 16` → confirm current content (expected `1234567890`).
-2. Stage the same 16 bytes to the staging buffer (`mwb`/`mww`).
-3. `snandw (PBASE + test_file_offset) 0x200` (sector window covering it).
-4. `sdfs sdfs.txt 16` → bytes match the pre-write content.
-
-If (1) does not match the registered expectation, **abort**.  If (4) fails,
-restore is N/A (content unchanged), but do not proceed to the ringtone step.
-
-## 3. Real ringtone replacement
-
-Order of operations (each step must succeed before the next):
-
-```text
-audio → ACT (act_encode) → XOR form (act_decode.obfuscate)
-→ backup (sdfs, saved to disk)
-→ safety preflight (size, XOR header, current-content match)
-→ stage data (mwb/mww into the staging buffer)
-→ write ring1 window (snandw)
-→ write patched table sector (checksum repair)
-→ verify (snandr read-back, byte-for-byte)
-→ ringtone test (see below)
-```
-
-For a scripted run, `act_emu/cmf_flash_plan.py original.bin custom.act`
-generates the exact command lists plus a printed plan.  The same planner is
-what the mocked transport tests replay, so the generated commands are
-deterministic.
-
-Requirements the manager enforces before any write:
-
-- firmware is in the registry (otherwise the exact message above; abort)
-- custom content size == registry slot size
-- custom content is the on-flash (XOR) form, header `b6 f9`
-- a backup was taken and the on-flash head matches the last confirmed content
-
-## 4. Ringtone test trigger (experimental status: **unsupported/unknown**)
-
-We have _not_ found a guaranteed shell command that plays a ringtone.
-Evidence candidates referenced by firmware handles (`jx_ring_player`,
-`btcall_ring`) are listed in `act_emu/REPORT.md` — they correspond to
-incoming-call flows, not a standalone "play" command.
-
-Until a verified trigger exists, the only user-level check is placing a real
-incoming call (or using the watch's built-in ringtone selector if firmware
-exposes one) and listening.  Tests must document whatever is observed;
-nobody should claim playback support that has not been demonstrated.
-
-## 5. Restore
-
-1. Write the backup obtained in step 1 back using the same pipeline
-   (`RingtoneManager.restore`, or replay with the backup as input).
-2. `snandr` read-back must equal the backup byte-for-byte.
-3. If a previous write was interrupted mid-window, restore skips the
-   current-content preflight — that's exactly the state it repairs.
-
-### Failure handling
-
-| Failure                | Handling                                                        |
-|------------------------|-----------------------------------------------------------------|
-| Connection loss         | Write is aborted at the failing command; retry or run restore.  |
-| Interrupted transfer    | Only the currently written window/sector can be partial; restore rewrites both deterministically. |
-| Verification failure    | Post-write read-back mismatch → run restore immediately.        |
-| Checksum mismatch       | Table-sector write precedes any acceptance; re-run the table step or restore. |
-| Unsupported firmware    | Refused before any write with the exact message above.          |
-
-## Non-goals
-
-No GUI, no EXE, no installer yet — this procedure is the validation gate
-before any of that is packaged.
+[Back to the project](../README.md) · [Virtual call tests](CALLS.md)

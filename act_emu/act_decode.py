@@ -164,11 +164,8 @@ def main(argv=None):
 
     pcm, nframes = res
     try:
-        with open(dst, 'xb') as out, wave.open(out, 'wb') as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(16000)
-            w.writeframes(pcm)
+        import cmf_act
+        cmf_act.save_new(dst, cmf_act.wav_bytes(pcm))
     except (OSError, wave.Error) as exc:
         print(f"decode failed: cannot write {dst!r}: {exc}", file=sys.stderr)
         return 1

@@ -19,13 +19,13 @@ jobs:
           python-version: "3.13"
       - name: Install build dependencies
         run: |
-          python -m pip install pyinstaller pytest
+          python -m pip install pyinstaller pytest numpy
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             choco install ffmpeg -y --no-progress
           }
           ffmpeg -version
-      - name: Check codec
-        run: python -m pytest tests/test_studio.py -q
+      - name: Check offline editor, safety and simulator logic
+        run: python -m pytest tests/test_studio.py tests/test_safety.py tests/test_simulator.py -q
       - name: Package Windows editor
         run: python -m PyInstaller --onefile --windowed --name CMF-Ringtone-Tool --icon app/src-tauri/icons/icon.ico act_emu/desktop.py
       - name: Check packaged editor

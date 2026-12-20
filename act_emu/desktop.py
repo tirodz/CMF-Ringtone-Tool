@@ -106,7 +106,7 @@ class Studio:
         self.build.pack(side='bottom', fill='x')
         self.status = label(root, 'Open your own audio or a Watch Pro 2 ACT file.', 10)
         self.status.pack(fill='x', padx=26, pady=(16, 4))
-        label(root, 'No Bluetooth or watch writes. A verified file does not establish hardware compatibility.',
+        label(root, 'Offline editor only. Do not flash exported firmware. Physical installation and recovery are untested.',
               9, MUTED).pack(fill='x', padx=26, pady=(0, 16))
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.playing = None
@@ -130,7 +130,7 @@ class Studio:
             key = jx402.SLOTS[i]
             length = f'{self.fw.sounds[key].seconds:.3f} s' if self.fw else ''
             b.configure(text=f'Ring {i+1}    {length:>7}', bg='#48261b' if i == self.slot else SURFACE,
-                        fg=ACCENT if i == self.slot else FG, state='normal' if self.fw else 'disabled')
+                        fg=ACCENT if i == self.slot else FG, state='normal' if self.fw and not self.busy else 'disabled')
         if self.fw:
             self.fw_status.configure(text='✓  1.0.0.73 verified', fg=GREEN)
             self.capacity.configure(text=f'{len(self.fw.sdfs.get(self.name)):,} bytes available')
@@ -199,6 +199,12 @@ class Studio:
                 self.load_fw(Path(path))
 
     def load_fw(self, path):
+        if self.busy:
+            return
+        self.fw = None
+        self.fw_status.configure(text='No firmware loaded', fg=MUTED)
+        self.capacity.configure(text='Open a stock .bin to build')
+        self.invalidate()
         def ready(fw):
             self.fw = fw
             self.choose_slot(self.slot)
@@ -262,20 +268,34 @@ class Studio:
         if self.playing:
             self.stop()
             return
-        self.preview.write_bytes(codec.wav_bytes(self.pcm))
-        winsound.PlaySound(str(self.preview), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        if not self.pcm or self.busy:
+            return
+        try:
+            self.preview.write_bytes(codec.wav_bytes(self.pcm))
+            winsound.PlaySound(str(self.preview), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        except (OSError, RuntimeError) as exc:
+            self.status.configure(text=f'Preview unavailable. {exc}', fg=ACCENT)
+            return
         self.play.configure(text='■   Stop')
         self.playing = self.root.after(round(len(self.pcm)/32) + 80, self.stop)
 
     def stop(self):
         if self.playing:
-            winsound.PlaySound(None, 0)
             self.root.after_cancel(self.playing)
             self.playing = None
             self.play.configure(text='▶   Preview')
+            try:
+                winsound.PlaySound(None, 0)
+            except RuntimeError:
+                self.status.configure(text='The audio device is unavailable.', fg=ACCENT)
 
     def export(self, kind):
-        stem = f'JX402-ring{self.slot+1}-offline' if kind == 'bin' else self.source.stem+'-converted'
+        if self.busy or not self.blob or kind not in ('bin', 'act', 'wav'):
+            return
+        if kind == 'bin' and (not self.fw or str(self.build['state']) != 'normal'):
+            return
+        self.stop()
+        stem = f'JX402-ring{self.slot+1}-offline-DO-NOT-FLASH' if kind == 'bin' else self.source.stem+'-converted'
         path = filedialog.asksaveasfilename(initialfile=f'{stem}.{kind}', defaultextension='.'+kind,
                                              filetypes=[(kind.upper(), '*.'+kind)], confirmoverwrite=False)
         if not path:
@@ -290,8 +310,6 @@ class Studio:
             else:
                 data = self.blob if kind == 'act' else codec.wav_bytes(self.pcm)
             codec.save_new(path, data)
-            if Path(path).read_bytes() != data:
-                raise ValueError('The saved file failed read-back verification.')
         self.job('Building and checking output…', write, lambda _: self.status.configure(
             text='Saved and checked  /  '+Path(path).name[:64], fg=GREEN))
 

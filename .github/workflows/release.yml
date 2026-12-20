@@ -31,4 +31,4 @@ jobs:
         run: |
           gh release create "$TAG" CMF-Ringtone-Tool.exe --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "CMF Ringtone Tool $TAG" \
-            --notes "Windows offline editor. Requires FFmpeg on PATH. Firmware and watch installation are not included."
+            --notes "Offline Windows editor only. Requires FFmpeg on PATH. Do not flash exported images. Physical watch installation and recovery are unverified."

@@ -23,11 +23,15 @@ def run(args):
         if args.source.suffix.lower() == '.act':
             if args.start or args.duration is not None:
                 raise ValueError('Use start and duration only with unencoded audio.')
+            if args.source.stat().st_size > len(fw.sdfs.get(slot)):
+                raise ValueError('ACT exceeds this slot’s byte capacity.')
             blob = args.source.read_bytes()
         else:
             blob = fw.encode_clip(slot, args.source, args.start, args.duration)
         result = fw.build(slot, blob)
     codec.save_new(args.output, result)
+    if args.action == 'build':
+        print('Offline test image only. Physical installation is unverified. Do not flash.')
     print(f'Wrote {args.output} ({len(result):,} bytes).')
 
 

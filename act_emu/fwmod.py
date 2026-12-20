@@ -7,8 +7,8 @@ Pipeline: AOTA -> extract entries -> unpack sdfs_k partition -> per-file replace
 header/FAT/CRCs -> verify round trip.
 
 Usage:
-  python3 fwmod.py original.bin out.bin --sdfs-replace ring1.act=custom.act
-  [--list-sdfs] [--dry-run]
+  python fwmod.py original.bin --list
+  python fwmod.py original.bin --replace ring1.act=custom.act --out offline-copy.bin
 """
 import argparse, struct, lzma, binascii, sys
 
@@ -37,8 +37,13 @@ class Aota:
             name = e[0:12].split(b'\x00')[0].decode()
             off, size = struct.unpack('<II', e[0x10:0x18])
             crc = struct.unpack('<I', e[0x1c:0x20])[0]
-            if off < HDR_SIZE or off + size > self.payload_end:
+            if not name or any(prev['name'] == name for prev in self.entries):
+                raise ValueError('Empty or duplicate AOTA entry name')
+            if off < HDR_SIZE or off + size > self.payload_end or not size:
                 raise ValueError('Invalid AOTA entry bounds')
+            if any(off < prev['off'] + prev['size'] and prev['off'] < off + size
+                   for prev in self.entries):
+                raise ValueError('Overlapping AOTA entries')
             self.entries.append(dict(name=name, off=off, size=size, crc=crc))
 
     def get(self, name):
@@ -71,12 +76,20 @@ def lzma_pack(raw):
 def lzma_unpack(blob):
     out = bytearray()
     while blob:
+        if len(blob) < 16:
+            raise ValueError('Truncated compressed resource header')
         magic, hdr_size, xz_len, raw_len = struct.unpack('<IIII', blob[:16])
         if magic != LZMA_MAGIC or hdr_size != 16 or not 0 < xz_len <= len(blob) - hdr_size:
             raise ValueError('Invalid compressed resource chunk')
         xz = blob[hdr_size:hdr_size+xz_len]
-        chunk = lzma.decompress(xz)
-        if len(chunk) != raw_len:
+        if not 0 < raw_len <= CHUNK:
+            raise ValueError('Invalid compressed resource chunk size')
+        reader = lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
+        try:
+            chunk = reader.decompress(xz, max_length=raw_len+1)
+        except lzma.LZMAError as exc:
+            raise ValueError('Invalid compressed resource data') from exc
+        if len(chunk) != raw_len or not reader.eof or reader.unused_data:
             raise ValueError('Resource chunk length mismatch')
         out += chunk
         blob = blob[hdr_size+xz_len:]
@@ -93,15 +106,25 @@ class Sdfs:
     ENTRY_SZ = 0x20
 
     def __init__(self, raw):
+        if len(raw) < 32 or not raw.startswith(b'sdfs.bin'):
+            raise ValueError('Invalid SDFS header')
         self.raw = raw
         self.count = struct.unpack('<I', raw[12:16])[0]
         self.part_size = struct.unpack('<I', raw[16:20])[0]
+        if not 0 < self.count <= len(raw)//32 - 1 or self.part_size != len(raw):
+            raise ValueError('Invalid SDFS directory size')
         self.files = []
         for i in range(self.count):
             e = raw[(i+1)*self.ENTRY_SZ:(i+2)*self.ENTRY_SZ]
             if not e or not e[0:1]: break
             name = e[0:12].split(b'\x00')[0].decode()
             off, size = struct.unpack('<II', e[12:20])
+            if not name or any(f['name'] == name for f in self.files):
+                raise ValueError('Empty or duplicate SDFS entry name')
+            if off < (self.count + 1)*32 or off + size > len(raw):
+                raise ValueError('Invalid SDFS entry bounds')
+            if any(off < f['off'] + f['size'] and f['off'] < off + size for f in self.files):
+                raise ValueError('Overlapping SDFS entries')
             self.files.append(dict(name=name, off=off, size=size,
                                    raw=e, data=raw[off:off+size]))
 
@@ -208,9 +231,15 @@ def main():
     ap.add_argument('--replace', action='append', default=[],
                     help='sdfs file replacement: name=path')
     ap.add_argument('--list', action='store_true')
-    ap.add_argument('--dump', choices=['sdfs'])
     args = ap.parse_args()
-    aota = Aota(open(args.input, 'rb').read())
+    from jx402 import Firmware, SLOTS
+    from cmf_act import save_new
+    firmware = Firmware.open(args.input)
+    aota = firmware.aota
+    if args.list and (args.replace or args.out):
+        ap.error('--list cannot be combined with --replace or --out')
+    if len(args.replace)>1:
+        ap.error('Only one replacement is permitted per copy.')
     if args.list:
         aota.verify()
         print('AOTA entries:')
@@ -224,7 +253,10 @@ def main():
     replacements = {}
     for spec in args.replace:
         name, path = spec.split('=', 1)
-        replacements[name] = open(path, 'rb').read()
+        if name not in SLOTS:
+            ap.error('Only ringtone slots may be changed.')
+        with open(path, 'rb') as source:
+            replacements[name] = source.read(len(firmware.sdfs.get(name)) + 1)
     out = rebuild(aota, [], replacements)
     # verify round trip
     naota = Aota(out)
@@ -233,15 +265,18 @@ def main():
         sdfs = Sdfs(lzma_unpack(naota.get('sdfs_k.bin')))
         for name, data in replacements.items():
             got = sdfs.get(name)
-            assert got == data, f'{name} round-trip mismatch'
+            if got != data:
+                raise ValueError(f'{name} round-trip mismatch')
             print(f'  verified {name}: {len(data)} bytes OK')
     if args.out:
-        with open(args.out, 'xb') as output:
-            output.write(out)
+        save_new(args.out, out)
         print(f'wrote {args.out} ({len(out)} bytes), all CRCs valid')
     else:
         print('rebuild+verify OK (dry run)')
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as exc:
+        sys.exit(f'Offline build failed. {exc}')

@@ -1,5 +1,8 @@
 # Watch Pro 2 virtual speaker test
 
+This page covers the volume preview. See [the Ring 1 call tests](CALLS.md) for
+simulated Bluetooth installation, incoming calls and restoration.
+
 **Verified scope** — The 1.0.0.73 guest opened a replacement `/NAND:K/ring5.act` from virtual storage when Silent mode was turned off and again when the volume slider moved. The emulator produced the replacement speech audio on both requests.
 
 The [CMF Watch Utils emulator](https://github.com/fmctools/cmf-watch-utils/blob/d64b763f226ff96d052d0ef83112d7234d69f875/emulator/README.md) models compressed audio using a [byte match and a predecoded sample bank](https://github.com/fmctools/cmf-watch-utils/blob/d64b763f226ff96d052d0ef83112d7234d69f875/emulator/hw/ats3089c.c#L1930-L1988). FFmpeg decodes the replacement for this bank on the host. The stock guest still has to open the right resource and feed its encoded bytes to the emulated audio device. The control supplies the same samples but deliberately mismatches their lookup key.

@@ -2,9 +2,10 @@
 from dataclasses import dataclass
 import io
 import math
+import os
 from pathlib import Path
-import shutil
 import subprocess
+import tempfile
 import wave
 
 MAGIC = b'\xb6\xf9'
@@ -68,7 +69,11 @@ def pack(adts, pad=None):
 
 
 def _ffmpeg(args, data=None):
-    exe = shutil.which('ffmpeg')
+    # Exclude implicit searches in the working directory on Windows.
+    dirs = [Path(p.strip('"')) for p in os.get_exec_path() if p]
+    binary = 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'
+    exe = next((str(p/binary) for p in dirs if p.is_absolute()
+                and (p/binary).is_file() and os.access(p/binary, os.X_OK)), None)
     if not exe:
         raise ValueError('Install FFmpeg and add it to PATH, then restart the app.')
     cmd = [exe, '-nostdin', '-hide_banner', '-loglevel', 'error', '-xerror', *args]
@@ -131,6 +136,26 @@ def encode(pcm, capacity=None):
 
 
 def save_new(path, data):
-    """Never replace the original audio, stock firmware or a previous export."""
-    with Path(path).open('xb') as out:
-        out.write(data)
+    """Only publish a complete, re-read file. Never replace an existing name."""
+    path = Path(path)
+    if path.exists() or path.is_symlink():
+        raise FileExistsError(f'Choose a new filename. {path.name} already exists.')
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, prefix='.cmf-', suffix='.tmp',
+                                         delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            if stream.write(data) != len(data):
+                raise OSError('Incomplete export.')
+            stream.flush()
+            os.fsync(stream.fileno())
+        if temp.read_bytes() != data:
+            raise OSError('The saved file failed verification.')
+        if os.name == 'nt':
+            os.rename(temp, path)  # Windows rename fails if the destination exists.
+            temp = None
+        else:
+            os.link(temp, path)  # Atomic no-replace on POSIX.
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)

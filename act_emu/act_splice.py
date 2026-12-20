@@ -60,10 +60,13 @@ def main():
         return
     segments = [deobfuscate(data) for data in inputs]
     raw = build(segments)
-    open(dst, 'wb').write(obfuscate(raw))
+    cmf_act.save_new(dst, obfuscate(raw))
     n = (len(raw) - 2) // 20
     print(f'{dst}: {len(raw)} bytes, {n} frames ({n*0.01:.2f}s @16kHz)')
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, ValueError) as exc:
+        sys.exit(f'Splice failed. {exc}')

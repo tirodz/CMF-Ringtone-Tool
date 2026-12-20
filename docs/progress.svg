@@ -1,21 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 108" width="800" height="108" role="img" aria-labelledby="title desc">
-  <title id="title">5 of 8 milestones verified</title>
-  <desc id="desc">Five offline and emulator milestones are complete. Transfer, call playback and restoration on a watch remain untested.</desc>
-  <rect width="800" height="108" rx="16" fill="#191b1e"/>
-  <g font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600">
-    <text x="24" y="39" fill="#faf9f6">Project progress</text>
-    <text x="776" y="39" text-anchor="end" fill="#ff824b">5 of 8 milestones verified</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 198" width="960" height="198" role="img" aria-labelledby="title desc">
+  <title id="title">8 of 11 milestones verified</title>
+  <desc id="desc">Five offline and preview checks plus three virtual Bluetooth tests passed. Three physical watch tests remain open.</desc>
+  <style>
+    text {font-family:Arial,Helvetica,sans-serif}
+    .level {transform-box:fill-box;transform-origin:center;animation:pulse 1.6s ease-in-out infinite alternate}
+    @keyframes pulse {from {transform:scaleY(.38)} to {transform:scaleY(1)}}
+    @media (prefers-reduced-motion:reduce) {.level {animation:none}}
+  </style>
+  <rect width="960" height="198" rx="22" fill="#141517"/>
+  <g fill="#f7f7f5">
+    <text x="36" y="49" font-size="18" font-weight="bold" letter-spacing="3" fill="#ff7843">WATCH PRO 2   /   JX402</text>
+    <text x="34" y="88" font-size="34" font-weight="bold">8 of 11 milestones verified</text>
+    <g fill="none" stroke="#ff642c" stroke-width="5" stroke-linecap="round">
+      <path class="level" d="M693 53.5v9" style="animation-delay:-0.00s"/>
+      <path class="level" d="M703 50.5v15" style="animation-delay:-0.17s"/>
+      <path class="level" d="M713 44v28" style="animation-delay:-0.34s"/>
+      <path class="level" d="M723 48.5v19" style="animation-delay:-0.51s"/>
+      <path class="level" d="M733 37v42" style="animation-delay:-0.68s"/>
+      <path class="level" d="M743 44.5v27" style="animation-delay:-0.85s"/>
+      <path class="level" d="M753 34v48" style="animation-delay:-1.02s"/>
+      <path class="level" d="M763 47v22" style="animation-delay:-0.00s"/>
+      <path class="level" d="M773 42.5v31" style="animation-delay:-0.17s"/>
+      <path class="level" d="M783 53v10" style="animation-delay:-0.34s"/>
+      <path class="level" d="M793 48.5v19" style="animation-delay:-0.51s"/>
+      <path class="level" d="M803 38.5v39" style="animation-delay:-0.68s"/>
+      <path class="level" d="M813 44v28" style="animation-delay:-0.85s"/>
+      <path class="level" d="M823 33.5v49" style="animation-delay:-1.02s"/>
+      <path class="level" d="M833 41v34" style="animation-delay:-0.00s"/>
+      <path class="level" d="M843 51.5v13" style="animation-delay:-0.17s"/>
+      <path class="level" d="M853 43.5v29" style="animation-delay:-0.34s"/>
+      <path class="level" d="M863 48.5v19" style="animation-delay:-0.51s"/>
+      <path class="level" d="M873 38v40" style="animation-delay:-0.68s"/>
+      <path class="level" d="M883 45v26" style="animation-delay:-0.85s"/>
+      <path class="level" d="M893 50v16" style="animation-delay:-1.02s"/>
+      <path class="level" d="M903 54v8" style="animation-delay:-0.00s"/>
+    </g>
   </g>
-  <g fill="#ff6427">
-    <rect x="24" y="62" width="87" height="20" rx="5"/>
-    <rect x="119" y="62" width="87" height="20" rx="5"/>
-    <rect x="214" y="62" width="87" height="20" rx="5"/>
-    <rect x="309" y="62" width="87" height="20" rx="5"/>
-    <rect x="404" y="62" width="87" height="20" rx="5"/>
+  <g transform="translate(0 113)">
+    <rect x="36" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="117" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="198" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="279" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="360" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="441" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="522" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="603" width="73" height="18" rx="5" fill="#ff642c"/>
+    <rect x="684" width="73" height="18" rx="5" fill="#40444a"/>
+    <rect x="765" width="73" height="18" rx="5" fill="#40444a"/>
+    <rect x="846" width="73" height="18" rx="5" fill="#40444a"/>
   </g>
-  <g fill="#464a50">
-    <rect x="499" y="62" width="87" height="20" rx="5"/>
-    <rect x="594" y="62" width="87" height="20" rx="5"/>
-    <rect x="689" y="62" width="87" height="20" rx="5"/>
+  <g font-size="19" font-weight="bold">
+    <text x="36" y="168" fill="#f6f6f3">5 offline &amp; preview</text>
+    <text x="441" y="168" fill="#f6f6f3">3 virtual Bluetooth tests</text>
+    <text x="684" y="168" fill="#b5b7bb">3 on-device tests pending</text>
   </g>
 </svg>
